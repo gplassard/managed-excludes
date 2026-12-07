@@ -8,7 +8,7 @@ kotlinSerialization = "1.13.0"
 # plugins
 changelog = "2.5.0"
 intelliJPlatform = "2.20.1"
-kotlin = "2.4.10"
+kotlin = "2.5.0"
 kover = "0.9.11"
 qodana = "2026.3.2"
 rpc = "2.4.0-RC-0.1"
