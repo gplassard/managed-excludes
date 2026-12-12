@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.0.30] - 2026-12-12
+
 ### Added
 
 - When the project is opened from a linked git worktree, the configuration about which tracked files are active (tracked `.bazelproject` files, excluded Bazel workspaces) is read from the main checkout; the excluded paths stay contextual to each checkout. The main checkout is the source of truth: tracking changes made from a worktree are reverted the next time the project is opened
@@ -125,7 +127,8 @@ exclude bazel output directories unless you specifically untrack the Workspace f
 - Fix the release process
 - Add a banner on `.managed-excludes` files
 
-[Unreleased]: https://github.com/gplassard/managed-excludes/compare/v0.0.29...HEAD
+[Unreleased]: https://github.com/gplassard/managed-excludes/compare/v0.0.30...HEAD
+[0.0.30]: https://github.com/gplassard/managed-excludes/compare/v0.0.29...v0.0.30
 [0.0.29]: https://github.com/gplassard/managed-excludes/compare/v0.0.28...v0.0.29
 [0.0.28]: https://github.com/gplassard/managed-excludes/compare/v0.0.27...v0.0.28
 [0.0.27]: https://github.com/gplassard/managed-excludes/compare/v0.0.26...v0.0.27
