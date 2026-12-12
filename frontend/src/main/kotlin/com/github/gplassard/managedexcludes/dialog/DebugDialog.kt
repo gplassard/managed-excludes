@@ -40,6 +40,9 @@ class DebugDialog(
                 row {
                     label("projectFilePath: ${debugInfo.projectFilePath}")
                 }
+                row {
+                    label("mainCheckoutSettingsFile: ${debugInfo.mainCheckoutSettingsFile}")
+                }
             }
             group("Tracked Projects:") {
                 for (p in debugInfo.trackedBazelProjects) {

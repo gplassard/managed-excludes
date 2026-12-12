@@ -11,6 +11,7 @@ data class DebugInfoDto(
     val baseDirectories: Set<String>,
     val workspaceFile: String?,
     val projectFilePath: String?,
+    val mainCheckoutSettingsFile: String?,
     val trackedBazelProjects: Set<String>,
     val resolvedTrackedProjects: Set<String>,
     val excludedBazelWorkspaces: Set<String>,

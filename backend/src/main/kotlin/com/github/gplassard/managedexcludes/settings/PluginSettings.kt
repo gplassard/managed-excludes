@@ -7,10 +7,40 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.resolveFromRootOrRelative
+import java.nio.file.Path
 
 @Service(Service.Level.PROJECT)
-@State(name = "PluginSettings", storages = [Storage("managed-excludes.xml", roamingType = RoamingType.DISABLED)])
-class PluginSettings : SimplePersistentStateComponent<PluginSettingsState>(PluginSettingsState())
+@State(name = PluginSettings.COMPONENT_NAME, storages = [Storage(MainCheckoutSettings.SETTINGS_FILE_NAME, roamingType = RoamingType.DISABLED)])
+class PluginSettings(private val project: Project) : SimplePersistentStateComponent<PluginSettingsState>(PluginSettingsState()) {
+
+    override fun loadState(state: PluginSettingsState) {
+        super.loadState(state)
+        applyMainCheckoutSettings()
+    }
+
+    override fun noStateLoaded() {
+        applyMainCheckoutSettings()
+    }
+
+    /**
+     * In a linked git worktree, the tracked files config is inherited from the main checkout
+     * (the source of truth, reapplied on every project load); excluded paths stay contextual to each checkout.
+     */
+    private fun applyMainCheckoutSettings() {
+        try {
+            val basePath = project.basePath ?: return
+            val mainState = MainCheckoutSettings.loadState(Path.of(basePath)) ?: return
+            state.trackedBazelProjects = mainState.trackedBazelProjects
+            state.excludedBazelWorkspaces = mainState.excludedBazelWorkspaces
+        } catch (e: Exception) {
+            thisLogger().warn("Failed to apply managed-excludes settings of the main git checkout", e)
+        }
+    }
+
+    companion object {
+        const val COMPONENT_NAME = "PluginSettings"
+    }
+}
 
 class PluginSettingsState : BaseState() {
     var excludedPaths by stringSet()
