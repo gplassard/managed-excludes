@@ -2,6 +2,7 @@ package com.github.gplassard.managedexcludes.rpc
 
 import com.github.gplassard.managedexcludes.services.RefreshService
 import com.github.gplassard.managedexcludes.services.config.ConfigService
+import com.github.gplassard.managedexcludes.settings.MainCheckoutSettings
 import com.github.gplassard.managedexcludes.settings.PluginSettings
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleUtilCore
@@ -77,7 +78,7 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
         val project = findProject(projectId) ?: return DebugInfoDto(
             projectName = "unknown", projectBasePath = "unknown",
             isDefault = false, isDirectoryBased = false, baseDirectories = emptySet(),
-            workspaceFile = null, projectFilePath = null,
+            workspaceFile = null, projectFilePath = null, mainCheckoutSettingsFile = null,
             trackedBazelProjects = emptySet(), resolvedTrackedProjects = emptySet(),
             excludedBazelWorkspaces = emptySet(), resolvedExcludedWorkspaces = emptySet(),
             excludedPaths = emptySet(), resolvedExcludedPaths = emptySet(),
@@ -95,6 +96,7 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
             baseDirectories = project.getBaseDirectories().map { it.path }.toSet(),
             workspaceFile = project.workspaceFile?.path,
             projectFilePath = project.projectFile?.path,
+            mainCheckoutSettingsFile = project.basePath?.let { MainCheckoutSettings.findSettingsFile(Path.of(it))?.toString() },
             trackedBazelProjects = state.trackedBazelProjects.toSet(),
             resolvedTrackedProjects = state.resolveTrackedBazelProjects(project).map { it.canonicalPath ?: it.path }.toSet(),
             excludedBazelWorkspaces = state.excludedBazelWorkspaces.toSet(),

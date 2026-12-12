@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- When the project is opened from a linked git worktree, the configuration about which tracked files are active (tracked `.bazelproject` files, excluded Bazel workspaces) is read from the main checkout; the excluded paths stay contextual to each checkout. The main checkout is the source of truth: tracking changes made from a worktree are reverted the next time the project is opened
+
 ### Changed
 
 - Migrate file resolution from `LocalFileSystem` to the Eel API (`VirtualFileManager.findFileByNioPath`) so the plugin works with WSL, Docker, and SSH projects
