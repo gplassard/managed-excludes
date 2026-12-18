@@ -16,7 +16,7 @@ object MainCheckoutSettings {
 
     const val SETTINGS_FILE_NAME = "managed-excludes.xml"
 
-    /** Stores the plugin settings that apply to every worktree of the repository, in the main checkout. */
+    // plugin settings applying to every worktree of the repository, stored in the main checkout
     const val WORKTREES_SETTINGS_FILE_NAME = "managed-excludes-worktrees.xml"
 
     private const val GIT_DIR_NAME = ".git"
@@ -27,11 +27,7 @@ object MainCheckoutSettings {
     private const val DISABLED_OPTION_NAME = "disabled"
     private const val GITDIR_PREFIX = "gitdir:"
 
-    /**
-     * Returns the root directory of the main git checkout when [baseDir] is inside a linked worktree, or null
-     * when it is inside a main checkout (`.git` is a directory), outside any git repository, or in a setup with
-     * no main checkout (bare repositories, `--separate-git-dir`).
-     */
+    /** Returns the root directory of the main git checkout when [baseDir] is inside a linked worktree. */
     fun findMainCheckoutDir(baseDir: Path): Path? {
         return try {
             val gitLink = findWorktreeGitLink(baseDir) ?: return null
@@ -42,16 +38,13 @@ object MainCheckoutSettings {
         }
     }
 
-    /**
-     * Returns the settings file of the main git checkout, or null when [baseDir] is not part of a linked worktree
-     * or has no main checkout to read from (bare repositories, `--separate-git-dir` setups).
-     */
+
     fun findSettingsFile(baseDir: Path): Path? {
         val mainCheckoutDir = findMainCheckoutDir(baseDir) ?: return null
         return mainCheckoutDir.resolve(IDEA_DIR_NAME).resolve(SETTINGS_FILE_NAME).takeIf { Files.isRegularFile(it) }
     }
 
-    /** Returns the settings of the main git checkout, or null when there is nothing to read. */
+
     fun loadState(baseDir: Path): PluginSettingsState? {
         val settingsFile = findSettingsFile(baseDir) ?: return null
         try {
@@ -66,7 +59,7 @@ object MainCheckoutSettings {
         }
     }
 
-    /** Returns whether the exclusion inheritance from the main checkout is disabled for every worktree of the repository. */
+
     fun isWorktreeExclusionInheritanceDisabledForAllWorktrees(baseDir: Path): Boolean {
         return try {
             val worktreesSettingsFile = findWorktreesSettingsFile(baseDir) ?: return false
@@ -80,11 +73,7 @@ object MainCheckoutSettings {
         }
     }
 
-    /**
-     * Persists whether the exclusion inheritance from the main checkout is disabled for every worktree of the
-     * repository, in the settings of the main git checkout. Returns false when there is no main checkout with
-     * an `.idea` directory to store the flag (the flag will not survive a project reopen).
-     */
+    /** Persists the disabled inheritance for every worktree in the settings of the main git checkout. */
     fun setWorktreeExclusionInheritanceDisabledForAllWorktrees(baseDir: Path, disabled: Boolean): Boolean {
         return try {
             val mainCheckoutDir = findMainCheckoutDir(baseDir) ?: return false
@@ -132,10 +121,7 @@ object MainCheckoutSettings {
         return rootElement.getChildren("component").firstOrNull { componentName == it.getAttributeValue("name") }
     }
 
-    /**
-     * Returns the `.git` file of the enclosing linked worktree, or null when [baseDir] is inside a main
-     * checkout (`.git` is a directory) or outside any git repository.
-     */
+
     private fun findWorktreeGitLink(baseDir: Path): Path? {
         var dir: Path? = baseDir
         while (dir != null) {

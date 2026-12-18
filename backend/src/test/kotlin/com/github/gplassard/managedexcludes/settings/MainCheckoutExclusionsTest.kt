@@ -48,7 +48,6 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         )
         linkProjectAsWorktree(mainCheckout)
 
-        // the rewritten module file only contains inside-dir; the outside and non-file urls are skipped
         assertThat(MainCheckoutExclusions.loadExcludedFolders(projectBaseDir()))
             .containsExactly("inside-dir")
     }
@@ -71,7 +70,6 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         )
         linkProjectAsWorktree(mainCheckout)
 
-        // $MODULE_DIR$ is the .idea directory holding the module file, so ../module-dir resolves inside the main checkout
         assertThat(MainCheckoutExclusions.loadExcludedFolders(projectBaseDir()))
             .containsExactly("module-dir")
     }
@@ -88,6 +86,72 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         resetProjectGitDir()
 
         assertThat(MainCheckoutExclusions.loadExcludedFolders(projectBaseDir())).isNull()
+    }
+
+    fun testReadsExcludedFoldersFromExternalStorageOfGradleProjects() {
+        val mainCheckout = createMainCheckout()
+        linkProjectAsWorktree(mainCheckout)
+        val systemDir = createTempDir("system-dir")
+        createExternalStorage(mainCheckout, systemDir, moduleFiles = mapOf("main" to listOf("build", ".gradle")))
+
+        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        assertThat(excludedFolders).containsExactlyInAnyOrder("build", ".gradle")
+    }
+
+    fun testResolvesModuleDirOfExternalStorageFromLogicalModulePath() {
+        val mainCheckout = createMainCheckout()
+        linkProjectAsWorktree(mainCheckout)
+        val systemDir = createTempDir("system-dir")
+        // the module file logically lives in .idea/modules/backend/, so $MODULE_DIR$/../../ resolves to the project root
+        createExternalStorage(mainCheckout, systemDir, mapOf("backend/managed-excludes.backend" to listOf("backend/build")))
+
+        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        assertThat(excludedFolders).containsExactly("backend/build")
+    }
+
+    fun testMergesLocalModuleFilesAndExternalStorage() {
+        val mainCheckout = createMainCheckout()
+        val ideaDir = mainCheckout.resolve(".idea")
+        writeModuleFile(ideaDir.resolve("main.iml"), setOf("local-dir"))
+        Files.writeString(
+            ideaDir.resolve("modules.xml"),
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <project version="4">
+              <component name="ProjectModuleManager">
+                <modules>
+                  <module fileurl="file://${'$'}PROJECT_DIR${'$'}/.idea/main.iml" filepath="${'$'}PROJECT_DIR${'$'}/.idea/main.iml" />
+                </modules>
+              </component>
+            </project>
+            """.trimIndent(),
+        )
+        linkProjectAsWorktree(mainCheckout)
+        val systemDir = createTempDir("system-dir")
+        createExternalStorage(mainCheckout, systemDir, mapOf("main" to listOf("external-dir")))
+
+        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        assertThat(excludedFolders).containsExactlyInAnyOrder("local-dir", "external-dir")
+    }
+
+    fun testIgnoresExternalStorageOfOtherProjects() {
+        val mainCheckout = createMainCheckout()
+        linkProjectAsWorktree(mainCheckout)
+        val systemDir = createTempDir("system-dir")
+        createExternalStorage(mainCheckout, systemDir, mapOf("main" to listOf("build")))
+        val otherProjectDir = Files.createDirectories(systemDir.resolve("projects").resolve("other-project.deadbeef"))
+        Files.createDirectories(otherProjectDir.resolve("external_build_system").resolve("modules"))
+
+        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        assertThat(excludedFolders).containsExactly("build")
+    }
+
+    fun testReturnsNullWithoutAnyIntelliJProjectState() {
+        val mainCheckout = createMainCheckout()
+        linkProjectAsWorktree(mainCheckout)
+        val systemDir = createTempDir("system-dir")
+
+        assertThat(MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))).isNull()
     }
 
     override fun tearDown() {
@@ -151,11 +215,55 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
     }
 
     private fun linkProjectAsWorktree(mainCheckout: Path) {
-        // recreate the base dir if a previous test deleted it
         Files.createDirectories(projectBaseDir())
         resetProjectGitDir()
         val worktreeGitDir = mainCheckout.resolve(".git").resolve("worktrees").resolve("worktree")
         Files.createDirectories(worktreeGitDir)
         projectBaseDir().resolve(".git").toFile().writeText("gitdir: $worktreeGitDir")
+    }
+
+    /** Creates a fake external storage for [mainCheckout] under [systemDir]. */
+    private fun createExternalStorage(mainCheckout: Path, systemDir: Path, moduleFiles: Map<String, List<String>>) {
+        val pathHash = Integer.toHexString(mainCheckout.toString().hashCode())
+        val externalBuildSystem = Files.createDirectories(
+            systemDir.resolve("projects").resolve("project.$pathHash").resolve("external_build_system"),
+        )
+        val modulesDir = Files.createDirectories(externalBuildSystem.resolve("modules"))
+        Files.createDirectories(externalBuildSystem.resolve("project"))
+
+        val moduleDirMacro = "file://" + '$' + "MODULE_DIR" + '$'
+        val projectDirMacro = '$'.toString() + "PROJECT_DIR" + '$'
+        for ((logicalModulePath, excludedFolders) in moduleFiles) {
+            val moduleName = logicalModulePath.substringAfterLast('/')
+            val moduleDirRelative = ".idea/modules" + if (logicalModulePath.contains('/')) "/" + logicalModulePath.substringBeforeLast('/') else ""
+            val climbToRoot = "../".repeat(moduleDirRelative.count { it == '/' } + 1)
+
+            val moduleContent = buildString {
+                appendLine("<module>")
+                appendLine("  <component name=\"NewModuleRootManager\">")
+                appendLine("    <content url=\"$moduleDirMacro\">")
+                for (folder in excludedFolders) {
+                    appendLine("      <excludeFolder url=\"$moduleDirMacro/$climbToRoot$folder\" />")
+                }
+                appendLine("    </content>")
+                appendLine("  </component>")
+                appendLine("</module>")
+            }
+            Files.writeString(modulesDir.resolve("$moduleName.xml"), moduleContent)
+
+            val logicalIml = "$projectDirMacro/$moduleDirRelative/$moduleName.iml"
+            Files.writeString(
+                externalBuildSystem.resolve("project").resolve("modules.xml"),
+                buildString {
+                    appendLine("<project>")
+                    appendLine("  <component name=\"ExternalProjectModuleManager\">")
+                    appendLine("    <modules>")
+                    appendLine("      <module fileurl=\"file://$logicalIml\" filepath=\"$logicalIml\" />")
+                    appendLine("    </modules>")
+                    appendLine("  </component>")
+                    appendLine("</project>")
+                },
+            )
+        }
     }
 }

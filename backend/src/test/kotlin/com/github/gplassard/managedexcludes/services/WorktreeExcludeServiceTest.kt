@@ -15,8 +15,7 @@ import kotlinx.coroutines.runBlocking
 
 class WorktreeExcludeServiceTest : BasePlatformTestCase() {
 
-    // Note: the light project (and its plugin state) is reused across tests, so each test uses unique
-    // directory names and the state is reset in tearDown.
+    // the light project is reused across tests: use unique directory names, the state is reset in tearDown
 
     private val tempDirs = mutableListOf<Path>()
 
@@ -44,7 +43,6 @@ class WorktreeExcludeServiceTest : BasePlatformTestCase() {
         assertThat(project.service<PluginSettings>().state.excludedPaths).contains("first-refresh-dir")
         assertThat(excludeFolderUrls()).anyMatch { it.endsWith("/first-refresh-dir") }
 
-        // the main checkout exclusions change; only a manual refresh (or a project reopen) re-checks them
         rewriteMainCheckoutExclusions(mainCheckout, setOf("second-refresh-dir"))
         refresh()
 
@@ -148,7 +146,6 @@ class WorktreeExcludeServiceTest : BasePlatformTestCase() {
 
     private fun <T> runSuspending(block: suspend () -> T): T {
         val future = ApplicationManager.getApplication().executeOnPooledThread(Callable { runBlocking { block() } })
-        // waits while dispatching IDE events, so that the EDT coroutine steps of the service can complete
         return PlatformTestUtil.waitForFuture(future, 60_000)
     }
 
@@ -164,7 +161,6 @@ class WorktreeExcludeServiceTest : BasePlatformTestCase() {
     }
 
     private fun linkProjectAsWorktree(mainCheckout: Path) {
-        // recreate the base dir if a previous test deleted it
         Files.createDirectories(projectBaseDir())
         resetProjectGitDir()
         val worktreeGitDir = mainCheckout.resolve(".git").resolve("worktrees").resolve("worktree")

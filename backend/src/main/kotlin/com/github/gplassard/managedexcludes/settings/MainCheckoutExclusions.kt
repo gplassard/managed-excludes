@@ -1,22 +1,24 @@
 package com.github.gplassard.managedexcludes.settings
 
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.util.JDOMUtil
 import org.jdom.Element
 import java.nio.file.Files
 import java.nio.file.Path
 
-/**
- * Reads the excluded folders recorded in the IntelliJ project state of the main git checkout when the current
- * project is opened from a linked worktree. The state is read from disk (`.idea/modules.xml` and the module
- * files it references): the main checkout does not use the managed-excludes plugin, does not need to be open,
- * and only its own IntelliJ project files tell which folders it excludes.
- */
+/** Reads the excluded folders recorded in the IntelliJ project state of the main git checkout. */
 object MainCheckoutExclusions {
 
     private const val IDEA_DIR_NAME = ".idea"
     private const val MODULES_FILE_NAME = "modules.xml"
     private const val MODULE_FILE_EXTENSION = ".iml"
+    private const val EXTERNAL_MODULE_FILE_EXTENSION = ".xml"
+    private const val EXTERNAL_STORAGE_DIR_NAME = "external_build_system"
+    private const val EXTERNAL_STORAGE_MODULES_DIR = "modules"
+    private const val EXTERNAL_STORAGE_PROJECT_DIR = "project"
+    private const val PROJECTS_DIR_NAME = "projects"
+    private const val DEFAULT_MODULE_DIR = "modules"
     private const val FILE_URL_PREFIX = "file://"
     private const val PROJECT_DIR_MACRO = "\$PROJECT_DIR\$"
     private const val MODULE_DIR_MACRO = "\$MODULE_DIR\$"
@@ -28,28 +30,126 @@ object MainCheckoutExclusions {
     private const val FILEPATH_ATTRIBUTE = "filepath"
     private const val URL_ATTRIBUTE = "url"
 
-    /**
-     * Returns the excluded folders of the main git checkout as paths relative to the main checkout root, or
-     * null when [baseDir] is not inside a linked worktree or the main checkout has no IntelliJ project state
-     * to read.
-     */
+
     fun loadExcludedFolders(baseDir: Path): Set<String>? {
+        return loadExcludedFolders(baseDir, externalStorageSystemDirCandidates())
+    }
+
+    fun loadExcludedFolders(baseDir: Path, systemDirCandidates: List<Path>): Set<String>? {
         return try {
             val mainCheckoutDir = MainCheckoutSettings.findMainCheckoutDir(baseDir) ?: return null
-            val moduleFiles = findModuleFiles(mainCheckoutDir)
-            if (moduleFiles.isEmpty()) return null
-            moduleFiles.asSequence()
-                .flatMap { parseExcludedFolders(it, mainCheckoutDir).asSequence() }
-                .toSortedSet()
-                .also { thisLogger().info("Main checkout $mainCheckoutDir excludes ${it.size} folder(s): $it") }
+            val localExcludedFolders = readLocalExcludedFolders(mainCheckoutDir)
+            val externalExcludedFolders = readExternalStorageExcludedFolders(mainCheckoutDir, systemDirCandidates)
+            if (localExcludedFolders == null && externalExcludedFolders == null) return null
+
+            val excludedFolders = (localExcludedFolders.orEmpty() + externalExcludedFolders.orEmpty()).toSortedSet()
+            thisLogger().info("Main checkout $mainCheckoutDir excludes ${excludedFolders.size} folder(s): $excludedFolders")
+            excludedFolders
         } catch (e: Exception) {
             thisLogger().warn("Failed to read the IntelliJ project state of the main git checkout for $baseDir", e)
             null
         }
     }
 
-    /** Returns the module files of the main checkout IntelliJ project, from `modules.xml` or as a fallback from the `.iml` files on disk. */
-    private fun findModuleFiles(mainCheckoutDir: Path): List<Path> {
+    private fun readLocalExcludedFolders(mainCheckoutDir: Path): Set<String>? {
+        val moduleFiles = findLocalModuleFiles(mainCheckoutDir)
+        if (moduleFiles.isEmpty()) return null
+        return moduleFiles
+            .flatMap { parseExcludedFolders(it, moduleDir = it.parent, mainCheckoutDir) }
+            .toSet()
+    }
+
+    // Gradle-imported projects keep their module files in the IDE external storage instead of `.idea`:
+    // `<system>/projects/<name>.<hash>/external_build_system`, where the hash is `Integer.toHexString` of the
+    // project path hash code.
+    private fun readExternalStorageExcludedFolders(mainCheckoutDir: Path, systemDirCandidates: List<Path>): Set<String>? {
+        val projectDirs = findExternalStorageProjectDirs(mainCheckoutDir, systemDirCandidates)
+        if (projectDirs.isEmpty()) return null
+
+        val excludedFolders = mutableSetOf<String>()
+        var storageFound = false
+        for (projectDir in projectDirs) {
+            val modulesDir = projectDir.resolve(EXTERNAL_STORAGE_DIR_NAME).resolve(EXTERNAL_STORAGE_MODULES_DIR)
+            if (!Files.isDirectory(modulesDir)) continue
+            storageFound = true
+
+            // the external module files are written as if they were the logical `.iml` files, so $MODULE_DIR$
+            // resolves against the logical module file location listed in `project/modules.xml`
+            val moduleDirs = loadExternalStorageModuleDirs(
+                projectDir.resolve(EXTERNAL_STORAGE_DIR_NAME).resolve(EXTERNAL_STORAGE_PROJECT_DIR).resolve(MODULES_FILE_NAME),
+                mainCheckoutDir,
+            )
+            val defaultModuleDir = mainCheckoutDir.resolve(IDEA_DIR_NAME).resolve(DEFAULT_MODULE_DIR)
+
+            Files.list(modulesDir).use { stream ->
+                stream.filter { it.fileName.toString().endsWith(EXTERNAL_MODULE_FILE_EXTENSION) }.forEach { moduleFile ->
+                    val moduleDir = moduleDirs[moduleFile.fileName.toString().removeSuffix(EXTERNAL_MODULE_FILE_EXTENSION)] ?: defaultModuleDir
+                    excludedFolders.addAll(parseExcludedFolders(moduleFile, moduleDir = moduleDir, mainCheckoutDir))
+                }
+            }
+        }
+        return if (storageFound) excludedFolders else null
+    }
+
+    private fun loadExternalStorageModuleDirs(modulesFile: Path, mainCheckoutDir: Path): Map<String, Path> {
+        if (!Files.isRegularFile(modulesFile)) return emptyMap()
+        return try {
+            val rootElement = JDOMUtil.load(modulesFile)
+            collectElements(rootElement, MODULE_ELEMENT)
+                .mapNotNull { it.getAttributeValue(FILEPATH_ATTRIBUTE)?.takeIf { filepath -> filepath.isNotBlank() } }
+                .associate { filepath ->
+                    val moduleFile = expandMacros(filepath, mainCheckoutDir)
+                    moduleFile.fileName.toString().removeSuffix(MODULE_FILE_EXTENSION) to moduleFile.parent
+                }
+        } catch (e: Exception) {
+            thisLogger().warn("Failed to read the module locations of the external storage at $modulesFile", e)
+            emptyMap()
+        }
+    }
+
+    private fun findExternalStorageProjectDirs(mainCheckoutDir: Path, systemDirCandidates: List<Path>): List<Path> {
+        val pathHash = Integer.toHexString(mainCheckoutDir.toString().hashCode())
+        val result = mutableListOf<Path>()
+        for (systemDir in systemDirCandidates) {
+            val projectsDir = systemDir.resolve(PROJECTS_DIR_NAME)
+            if (!Files.isDirectory(projectsDir)) continue
+            try {
+                Files.list(projectsDir).use { stream ->
+                    stream.filter { Files.isDirectory(it) && it.fileName.toString().endsWith(".$pathHash") }
+                        .forEach { result.add(it) }
+                }
+            } catch (e: Exception) {
+                thisLogger().warn("Failed to look for the external storage of $mainCheckoutDir in $projectsDir", e)
+            }
+        }
+        return result
+    }
+
+    // the external storage lives in the system dir of the IDE the main checkout was opened in
+    private fun externalStorageSystemDirCandidates(): List<Path> {
+        val candidates = mutableListOf(PathManager.getSystemDir())
+        val userHome = System.getProperty("user.home")?.let { Path.of(it) } ?: return candidates
+        val osName = System.getProperty("os.name")?.lowercase()
+        val cacheRoot = when {
+            osName == null -> null
+            osName.startsWith("mac") || osName.contains("darwin") -> userHome.resolve("Library/Caches/JetBrains")
+            osName.startsWith("windows") -> userHome.resolve("AppData/Local/JetBrains")
+            else -> userHome.resolve(".cache/JetBrains")
+        }
+        if (Files.isDirectory(cacheRoot)) {
+            try {
+                Files.list(cacheRoot).use { stream ->
+                    stream.filter { Files.isDirectory(it) }.forEach { candidates.add(it) }
+                }
+            } catch (e: Exception) {
+                thisLogger().warn("Failed to list the JetBrains cache dirs at $cacheRoot", e)
+            }
+        }
+        return candidates.distinct()
+    }
+
+
+    private fun findLocalModuleFiles(mainCheckoutDir: Path): List<Path> {
         val modulesXml = mainCheckoutDir.resolve(IDEA_DIR_NAME).resolve(MODULES_FILE_NAME)
         if (Files.isRegularFile(modulesXml)) {
             val rootElement = JDOMUtil.load(modulesXml)
@@ -58,11 +158,11 @@ object MainCheckoutExclusions {
                 .map { filepath -> expandMacros(filepath, mainCheckoutDir) }
             if (filepaths.isNotEmpty()) return filepaths.filter { Files.isRegularFile(it) }
         }
-        return findModuleFilesFallback(mainCheckoutDir)
+        return findLocalModuleFilesFallback(mainCheckoutDir)
     }
 
-    /** Projects may hold their module files outside `modules.xml`; look for `.iml` files next to the project and inside `.idea`. */
-    private fun findModuleFilesFallback(mainCheckoutDir: Path): List<Path> {
+
+    private fun findLocalModuleFilesFallback(mainCheckoutDir: Path): List<Path> {
         val candidates = listOf(mainCheckoutDir, mainCheckoutDir.resolve(IDEA_DIR_NAME))
         return candidates.flatMap { dir ->
             if (!Files.isDirectory(dir)) return@flatMap emptyList()
@@ -72,8 +172,8 @@ object MainCheckoutExclusions {
         }
     }
 
-    /** Returns the excluded folders of one module file, as paths relative to the main checkout root. */
-    private fun parseExcludedFolders(moduleFile: Path, mainCheckoutDir: Path): Set<String> {
+
+    private fun parseExcludedFolders(moduleFile: Path, moduleDir: Path, mainCheckoutDir: Path): Set<String> {
         if (!Files.isRegularFile(moduleFile)) return emptySet()
         val rootElement = JDOMUtil.load(moduleFile)
         return rootElement.getChildren(COMPONENT_ELEMENT)
@@ -81,15 +181,11 @@ object MainCheckoutExclusions {
             .flatMap { it.getChildren(CONTENT_ELEMENT) }
             .flatMap { it.getChildren(EXCLUDE_FOLDER_ELEMENT) }
             .mapNotNull { it.getAttributeValue(URL_ATTRIBUTE) }
-            .mapNotNull { url -> resolveUrlToRelativePath(url, moduleFile.parent, mainCheckoutDir) }
+            .mapNotNull { url -> resolveUrlToRelativePath(url, moduleDir, mainCheckoutDir) }
             .toSet()
     }
 
-    /**
-     * Resolves a `file://` url of a module file (possibly built on the `$MODULE_DIR$` or `$PROJECT_DIR$`
-     * macros) to a path relative to the main checkout root; returns null for other protocols and for
-     * folders located outside of the main checkout.
-     */
+
     private fun resolveUrlToRelativePath(url: String, moduleDir: Path, mainCheckoutDir: Path): String? {
         if (!url.startsWith(FILE_URL_PREFIX)) return null // skip jar:// and other protocols
         val rawPath = url.removePrefix(FILE_URL_PREFIX)

@@ -22,10 +22,7 @@ import kotlinx.coroutines.launch
 import java.util.function.Function
 import javax.swing.JComponent
 
-/**
- * Small banner shown at the top of the file view when the project is opened from a linked git worktree and the
- * excluded paths of the main checkout are being inherited.
- */
+
 class WorktreeExcludeBanner : EditorNotificationProvider, DumbAware {
 
     companion object {

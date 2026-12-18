@@ -47,7 +47,6 @@ class PluginSettingsState : BaseState() {
     var trackedBazelProjects by stringSet()
     var excludedBazelWorkspaces by stringSet()
 
-    /** Whether excluded paths should no longer be inherited from the main checkout, for this worktree only. */
     var worktreeExclusionInheritanceDisabled by property(false)
 
     fun updateExcludedPaths(project: Project, files: Set<VirtualFile>) {

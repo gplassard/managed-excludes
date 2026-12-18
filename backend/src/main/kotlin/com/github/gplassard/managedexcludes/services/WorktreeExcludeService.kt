@@ -23,14 +23,11 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.ui.EditorNotifications
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.nio.file.Path
 
-/**
- * In a linked git worktree that has no `.managed-excludes` files of its own, inherits the excluded folders
- * recorded in the IntelliJ project state of the main checkout (`.idea/modules.xml` and its module files; the
- * main checkout does not use the managed-excludes plugin). The excluded folders of the main checkout are read
- * on project opening and manual refresh only; they are then cached and merged into the regular exclusion flows.
- */
+/** Inherits the excluded folders of the main git checkout when opened from a linked worktree. */
 @Service(Service.Level.PROJECT)
 class WorktreeExcludeService(private val project: Project) {
 
@@ -41,32 +38,28 @@ class WorktreeExcludeService(private val project: Project) {
     private var inheritedExcludedPaths: Set<VirtualFile> = emptySet()
 
     private val firstRefreshDone = CompletableDeferred<Unit>()
+    private val refreshMutex = Mutex()
 
-    /**
-     * Waits until the exclusions of the main checkout have been checked at least once (project opening or
-     * manual refresh), then returns the current state of the inheritance.
-     */
     suspend fun getInfo(): WorktreeExclusionsInfoDto {
-        firstRefreshDone.await()
+        if (!firstRefreshDone.isCompleted) refresh()
         return WorktreeExclusionsInfoDto(
             active = inheritanceActive && inheritedExcludedPaths.isNotEmpty(),
             inheritedExcludedPathsCount = inheritedExcludedPaths.size,
         )
     }
 
-    /** Returns the cached inherited excluded paths; empty when the inheritance is inactive. */
     fun getInheritedExcludedPaths(): Set<VirtualFile> = inheritedExcludedPaths
 
-    /** Re-reads the excluded folders of the main git checkout and applies the resulting delta. */
     suspend fun refresh() {
-        try {
-            doRefresh()
-        } finally {
-            firstRefreshDone.complete(Unit)
+        refreshMutex.withLock {
+            try {
+                doRefresh()
+            } finally {
+                firstRefreshDone.complete(Unit)
+            }
         }
     }
 
-    /** Disables the inheritance for this worktree only, and stops applying the inherited excluded paths. */
     suspend fun disableForWorktree() {
         project.service<PluginSettings>().state.worktreeExclusionInheritanceDisabled = true
         inheritanceActive = false
@@ -74,10 +67,6 @@ class WorktreeExcludeService(private val project: Project) {
         syncExclusions()
     }
 
-    /**
-     * Disables the inheritance for all the worktrees of the repository by persisting the flag in the settings
-     * of the main checkout, and stops applying the inherited excluded paths here.
-     */
     suspend fun disableForAllWorktrees() {
         val basePath = project.basePath
         if (basePath != null && !MainCheckoutSettings.setWorktreeExclusionInheritanceDisabledForAllWorktrees(Path.of(basePath), true)) {
@@ -90,7 +79,7 @@ class WorktreeExcludeService(private val project: Project) {
 
     private suspend fun doRefresh() {
         val basePath = project.basePath ?: return
-        if (MainCheckoutSettings.findMainCheckoutDir(Path.of(basePath)) == null) { // not a linked git worktree
+        if (MainCheckoutSettings.findMainCheckoutDir(Path.of(basePath)) == null) {
             inheritanceActive = false
             inheritedExcludedPaths = emptySet()
             return
@@ -127,7 +116,6 @@ class WorktreeExcludeService(private val project: Project) {
         }
     }
 
-    /** Resolves the relative excluded folders of the main checkout against the base directories of this worktree. */
     private suspend fun resolveInheritedExcludedPaths(excludedFolders: Set<String>): Set<VirtualFile> {
         return readAction {
             excludedFolders
@@ -138,10 +126,6 @@ class WorktreeExcludeService(private val project: Project) {
         }
     }
 
-    /**
-     * Applies the difference between the excluded paths derived from the configuration (which includes the
-     * cached inherited paths) and the persisted state, the same way the config file listener does.
-     */
     private suspend fun syncExclusions() {
         val settings = project.service<PluginSettings>()
         val configService = project.service<ConfigService>()

@@ -15,10 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Frontend cache of the worktree exclusion inheritance state, so the banner can decide synchronously whether
- * to show up; the underlying exclusion list is only re-checked on project opening and manual refresh.
- */
+
 @Service(Level.PROJECT)
 class WorktreeExclusionsUiState(val project: Project) {
 
@@ -30,7 +27,6 @@ class WorktreeExclusionsUiState(val project: Project) {
 
     private val loading = AtomicBoolean()
 
-    /** Fetches the inheritance info once per project if it is not loaded yet, then refreshes the editor banners. */
     fun ensureLoaded(scope: CoroutineScope) {
         if (info != null || !loading.compareAndSet(false, true)) return
         scope.launch(Dispatchers.EDT) {
@@ -45,7 +41,6 @@ class WorktreeExclusionsUiState(val project: Project) {
         }
     }
 
-    /** Re-fetches the inheritance info, for use after a banner action changed the backend state. */
     suspend fun reload() {
         try {
             info = ManagedExcludesApi.getInstance().getWorktreeExclusionsInfo(project.projectId())
