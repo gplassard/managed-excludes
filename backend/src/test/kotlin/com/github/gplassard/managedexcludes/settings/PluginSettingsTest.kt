@@ -116,6 +116,28 @@ class PluginSettingsTest : BasePlatformTestCase() {
             .isEqualTo(mainCheckout.resolve(".idea").resolve(MainCheckoutSettings.SETTINGS_FILE_NAME))
     }
 
+    fun testWorktreeInheritanceDisabledForAllWorktreesRoundTrip() {
+        val mainCheckout = createMainCheckout(trackedBazelProjects = setOf("my-project.bazelproject"), excludedBazelWorkspaces = emptySet())
+        createWorktreeGitLink(mainCheckout)
+
+        assertThat(MainCheckoutSettings.isWorktreeExclusionInheritanceDisabledForAllWorktrees(projectBaseDir())).isFalse()
+        assertThat(MainCheckoutSettings.setWorktreeExclusionInheritanceDisabledForAllWorktrees(projectBaseDir(), true)).isTrue()
+        assertThat(MainCheckoutSettings.isWorktreeExclusionInheritanceDisabledForAllWorktrees(projectBaseDir())).isTrue()
+
+        // the plugin settings of the main checkout are left untouched
+        assertThat(MainCheckoutSettings.loadState(projectBaseDir())!!.trackedBazelProjects).containsExactly("my-project.bazelproject")
+
+        assertThat(MainCheckoutSettings.setWorktreeExclusionInheritanceDisabledForAllWorktrees(projectBaseDir(), false)).isTrue()
+        assertThat(MainCheckoutSettings.isWorktreeExclusionInheritanceDisabledForAllWorktrees(projectBaseDir())).isFalse()
+    }
+
+    fun testDisableForAllWorktreesFailsWithoutMainCheckoutIdeaDirectory() {
+        val mainCheckout = createTempDir("main-checkout")
+        createWorktreeGitLink(mainCheckout)
+
+        assertThat(MainCheckoutSettings.setWorktreeExclusionInheritanceDisabledForAllWorktrees(projectBaseDir(), true)).isFalse()
+    }
+
     fun testWorktreeOfRepositoryWithoutDotGitDirHasNoMainCheckout() {
         val bareRepository = createTempDir("repo.git")
         val worktreeGitDir = bareRepository.resolve("worktrees").resolve("worktree")

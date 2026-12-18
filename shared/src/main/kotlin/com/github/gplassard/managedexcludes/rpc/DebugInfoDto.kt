@@ -19,4 +19,5 @@ data class DebugInfoDto(
     val excludedPaths: Set<String>,
     val resolvedExcludedPaths: Set<String>,
     val excludedFromConfig: Set<String>,
+    val worktreeExclusions: WorktreeExclusionsDebugDto,
 )

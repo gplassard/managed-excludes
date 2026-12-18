@@ -1,6 +1,7 @@
 package com.github.gplassard.managedexcludes.rpc
 
 import com.github.gplassard.managedexcludes.services.RefreshService
+import com.github.gplassard.managedexcludes.services.WorktreeExcludeService
 import com.github.gplassard.managedexcludes.services.config.ConfigService
 import com.github.gplassard.managedexcludes.settings.MainCheckoutSettings
 import com.github.gplassard.managedexcludes.settings.PluginSettings
@@ -74,6 +75,26 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
         refreshService.refreshAll(module)
     }
 
+    override suspend fun getWorktreeExclusionsInfo(projectId: ProjectId): WorktreeExclusionsInfoDto {
+        val project = findProject(projectId) ?: return WorktreeExclusionsInfoDto(active = false, inheritedExcludedPathsCount = 0)
+        return project.service<WorktreeExcludeService>().getInfo()
+    }
+
+    override suspend fun disableWorktreeExclusionsForWorktree(projectId: ProjectId) {
+        val project = findProject(projectId) ?: return
+        project.service<WorktreeExcludeService>().disableForWorktree()
+    }
+
+    override suspend fun disableWorktreeExclusionsForAllWorktrees(projectId: ProjectId) {
+        val project = findProject(projectId) ?: return
+        project.service<WorktreeExcludeService>().disableForAllWorktrees()
+    }
+
+    override suspend fun refreshWorktreeExclusions(projectId: ProjectId) {
+        val project = findProject(projectId) ?: return
+        project.service<WorktreeExcludeService>().refresh()
+    }
+
     override suspend fun getDebugInfo(projectId: ProjectId): DebugInfoDto {
         val project = findProject(projectId) ?: return DebugInfoDto(
             projectName = "unknown", projectBasePath = "unknown",
@@ -83,6 +104,13 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
             excludedBazelWorkspaces = emptySet(), resolvedExcludedWorkspaces = emptySet(),
             excludedPaths = emptySet(), resolvedExcludedPaths = emptySet(),
             excludedFromConfig = emptySet(),
+            worktreeExclusions = WorktreeExclusionsDebugDto(
+                isWorktree = false, mainCheckoutDir = null, active = false,
+                disabledForWorktree = false, disabledForAllWorktrees = false,
+                usesManagedExcludesFiles = false, hasMainCheckoutProjectState = false,
+                scannedSystemDirs = emptySet(), externalStorageDirs = emptySet(), localModuleFiles = emptySet(),
+                mainCheckoutExcludedFolders = emptySet(), inheritedExcludedPaths = emptySet(),
+            ),
         )
         val settings = project.service<PluginSettings>()
         val configService = project.service<ConfigService>()
@@ -104,6 +132,7 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
             excludedPaths = state.excludedPaths.toSet(),
             resolvedExcludedPaths = state.resolveExcludedPaths(project).map { it.canonicalPath ?: it.path }.toSet(),
             excludedFromConfig = excludedFromConfig.map { it.canonicalPath ?: it.path }.toSet(),
+            worktreeExclusions = project.service<WorktreeExcludeService>().collectDebugInfo(),
         )
     }
 

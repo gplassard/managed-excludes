@@ -47,6 +47,8 @@ class PluginSettingsState : BaseState() {
     var trackedBazelProjects by stringSet()
     var excludedBazelWorkspaces by stringSet()
 
+    var worktreeExclusionInheritanceDisabled by property(false)
+
     fun updateExcludedPaths(project: Project, files: Set<VirtualFile>) {
         thisLogger().info("Updating excluded paths: ${files.map { it.path }}")
         excludedPaths = files.map { toRelativePath(project, it) }.toMutableSet()

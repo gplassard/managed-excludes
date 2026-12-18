@@ -25,10 +25,14 @@ The plugin also provides support for `*.bazelproject` [files](https://ij.bazel.b
 ![bazelproject](./docs/bazelproject.png)
 Detected `WORKSPACE.bazel` or `WORKSPACE` files will also automatically exclude their output directories unless you specifically disable it.
 
+## Git worktrees
+
+When the project is opened from a linked git worktree that has no `.managed-excludes` files of its own, the plugin inherits the excluded folders configured in the IntelliJ project of the main checkout (read from its module files, on project opening and manual refresh only).
+A small banner at the top of the file view indicates the number of inherited excluded paths and offers to disable the inheritance for the current worktree, for all the worktrees of the project, or to refresh the exclusion list.
 
 ## Debug
 
-You can display the configuration of the plugin by invoking the "Debug managed excludes" intention. 
+You can display the configuration of the plugin by invoking the "Debug managed excludes" intention, or via <kbd>Tools</kbd> > <kbd>Debug Managed Excludes</kbd>.
 ![debug](./docs/debug-intention.png)
 
 <!-- Plugin description end -->
