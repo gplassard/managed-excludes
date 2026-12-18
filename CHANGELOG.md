@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- When the project is opened from a linked git worktree that has no `.managed-excludes` files of its own, the excluded folders recorded in the IntelliJ project state of the main checkout (`.idea/modules.xml` and its module files; the main checkout does not use the plugin) are inherited: a small banner at the top of the file view shows the number of inherited paths and offers to disable the inheritance for the current worktree, for all the worktrees of the project, or to refresh. The exclusions of the main checkout are only checked on project opening and manual refresh
+
 ## [0.0.30] - 2026-12-12
 
 ### Added

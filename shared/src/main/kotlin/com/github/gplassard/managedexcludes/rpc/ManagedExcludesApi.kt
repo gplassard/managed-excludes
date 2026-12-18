@@ -27,6 +27,12 @@ interface ManagedExcludesApi : RemoteApi<Unit> {
     suspend fun unexcludeBazelWorkspace(projectId: ProjectId, filePath: String)
     suspend fun refreshAll(projectId: ProjectId, virtualFilePath: String)
 
+    // Worktree exclusion inheritance (frontend -> backend)
+    suspend fun getWorktreeExclusionsInfo(projectId: ProjectId): WorktreeExclusionsInfoDto
+    suspend fun disableWorktreeExclusionsForWorktree(projectId: ProjectId)
+    suspend fun disableWorktreeExclusionsForAllWorktrees(projectId: ProjectId)
+    suspend fun refreshWorktreeExclusions(projectId: ProjectId)
+
     // Debug info
     suspend fun getDebugInfo(projectId: ProjectId): DebugInfoDto
 }

@@ -11,6 +11,7 @@
         <editorNotificationProvider implementation="com.github.gplassard.managedexcludes.editor.ManagedExcludeBanner"/>
         <editorNotificationProvider implementation="com.github.gplassard.managedexcludes.editor.BazelProjectBanner"/>
         <editorNotificationProvider implementation="com.github.gplassard.managedexcludes.editor.BazelWorkspaceBanner"/>
+        <editorNotificationProvider implementation="com.github.gplassard.managedexcludes.editor.WorktreeExcludeBanner"/>
         <intentionAction>
             <language>TEXT</language>
             <className>com.github.gplassard.managedexcludes.intention.DebugIntention</className>

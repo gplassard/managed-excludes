@@ -1,6 +1,7 @@
 package com.github.gplassard.managedexcludes.rpc
 
 import com.github.gplassard.managedexcludes.services.RefreshService
+import com.github.gplassard.managedexcludes.services.WorktreeExcludeService
 import com.github.gplassard.managedexcludes.services.config.ConfigService
 import com.github.gplassard.managedexcludes.settings.MainCheckoutSettings
 import com.github.gplassard.managedexcludes.settings.PluginSettings
@@ -72,6 +73,26 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
         val module = ModuleUtilCore.findModuleForFile(vf, project) ?: return
         val refreshService = project.service<RefreshService>()
         refreshService.refreshAll(module)
+    }
+
+    override suspend fun getWorktreeExclusionsInfo(projectId: ProjectId): WorktreeExclusionsInfoDto {
+        val project = findProject(projectId) ?: return WorktreeExclusionsInfoDto(active = false, inheritedExcludedPathsCount = 0)
+        return project.service<WorktreeExcludeService>().getInfo()
+    }
+
+    override suspend fun disableWorktreeExclusionsForWorktree(projectId: ProjectId) {
+        val project = findProject(projectId) ?: return
+        project.service<WorktreeExcludeService>().disableForWorktree()
+    }
+
+    override suspend fun disableWorktreeExclusionsForAllWorktrees(projectId: ProjectId) {
+        val project = findProject(projectId) ?: return
+        project.service<WorktreeExcludeService>().disableForAllWorktrees()
+    }
+
+    override suspend fun refreshWorktreeExclusions(projectId: ProjectId) {
+        val project = findProject(projectId) ?: return
+        project.service<WorktreeExcludeService>().refresh()
     }
 
     override suspend fun getDebugInfo(projectId: ProjectId): DebugInfoDto {
