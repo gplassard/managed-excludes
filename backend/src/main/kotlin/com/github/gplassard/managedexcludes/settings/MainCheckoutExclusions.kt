@@ -32,38 +32,48 @@ object MainCheckoutExclusions {
 
 
     fun loadExcludedFolders(baseDir: Path): Set<String>? {
-        return loadExcludedFolders(baseDir, externalStorageSystemDirCandidates())
+        return diagnose(baseDir).excludedFolders
     }
 
-    fun loadExcludedFolders(baseDir: Path, systemDirCandidates: List<Path>): Set<String>? {
-        return try {
-            val mainCheckoutDir = MainCheckoutSettings.findMainCheckoutDir(baseDir) ?: return null
-            val localExcludedFolders = readLocalExcludedFolders(mainCheckoutDir)
-            val externalExcludedFolders = readExternalStorageExcludedFolders(mainCheckoutDir, systemDirCandidates)
-            if (localExcludedFolders == null && externalExcludedFolders == null) return null
+    fun diagnose(baseDir: Path): MainCheckoutExclusionsDiagnosis {
+        return diagnose(baseDir, externalStorageSystemDirCandidates())
+    }
 
-            val excludedFolders = (localExcludedFolders.orEmpty() + externalExcludedFolders.orEmpty()).toSortedSet()
-            thisLogger().info("Main checkout $mainCheckoutDir excludes ${excludedFolders.size} folder(s): $excludedFolders")
-            excludedFolders
+    fun diagnose(baseDir: Path, systemDirCandidates: List<Path>): MainCheckoutExclusionsDiagnosis {
+        return try {
+            val mainCheckoutDir = MainCheckoutSettings.findMainCheckoutDir(baseDir)
+                ?: return MainCheckoutExclusionsDiagnosis(null, systemDirCandidates, emptyList(), emptyList())
+
+            val localModuleFiles = findLocalModuleFiles(mainCheckoutDir)
+            val localExcludedFolders = if (localModuleFiles.isEmpty()) null
+            else localModuleFiles.flatMap { parseExcludedFolders(it, moduleDir = it.parent, mainCheckoutDir) }.toSet()
+
+            val projectDirs = findExternalStorageProjectDirs(mainCheckoutDir, systemDirCandidates)
+            val externalExcludedFolders = readExternalStorageExcludedFolders(mainCheckoutDir, projectDirs)
+            thisLogger().info(
+                "Main checkout $mainCheckoutDir: scanned system dirs=${systemDirCandidates.map { it.toString() }}," +
+                        " local module files=${localModuleFiles.map { it.fileName.toString() }}," +
+                        " external storage dirs=${projectDirs.map { it.toString() }}," +
+                        " local excluded folders=${localExcludedFolders.orEmpty()}," +
+                        " external excluded folders=${externalExcludedFolders.orEmpty()}"
+            )
+
+            val excludedFolders = when {
+                localExcludedFolders == null && externalExcludedFolders == null -> null
+                else -> (localExcludedFolders.orEmpty() + externalExcludedFolders.orEmpty()).toSortedSet()
+            }
+            thisLogger().info("Main checkout $mainCheckoutDir excludes ${excludedFolders?.size ?: 0} folder(s): $excludedFolders")
+            MainCheckoutExclusionsDiagnosis(excludedFolders, systemDirCandidates, localModuleFiles, projectDirs)
         } catch (e: Exception) {
             thisLogger().warn("Failed to read the IntelliJ project state of the main git checkout for $baseDir", e)
-            null
+            MainCheckoutExclusionsDiagnosis(null, systemDirCandidates, emptyList(), emptyList())
         }
-    }
-
-    private fun readLocalExcludedFolders(mainCheckoutDir: Path): Set<String>? {
-        val moduleFiles = findLocalModuleFiles(mainCheckoutDir)
-        if (moduleFiles.isEmpty()) return null
-        return moduleFiles
-            .flatMap { parseExcludedFolders(it, moduleDir = it.parent, mainCheckoutDir) }
-            .toSet()
     }
 
     // Gradle-imported projects keep their module files in the IDE external storage instead of `.idea`:
     // `<system>/projects/<name>.<hash>/external_build_system`, where the hash is `Integer.toHexString` of the
     // project path hash code.
-    private fun readExternalStorageExcludedFolders(mainCheckoutDir: Path, systemDirCandidates: List<Path>): Set<String>? {
-        val projectDirs = findExternalStorageProjectDirs(mainCheckoutDir, systemDirCandidates)
+    private fun readExternalStorageExcludedFolders(mainCheckoutDir: Path, projectDirs: List<Path>): Set<String>? {
         if (projectDirs.isEmpty()) return null
 
         val excludedFolders = mutableSetOf<String>()
@@ -218,3 +228,11 @@ object MainCheckoutExclusions {
         return result
     }
 }
+
+class MainCheckoutExclusionsDiagnosis(
+    /** Excluded folders relative to the main checkout root, or null when no IntelliJ project state was found. */
+    val excludedFolders: Set<String>?,
+    val scannedSystemDirs: List<Path>,
+    val localModuleFiles: List<Path>,
+    val externalStorageDirs: List<Path>,
+)

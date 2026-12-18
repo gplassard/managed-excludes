@@ -94,7 +94,7 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         val systemDir = createTempDir("system-dir")
         createExternalStorage(mainCheckout, systemDir, moduleFiles = mapOf("main" to listOf("build", ".gradle")))
 
-        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        val excludedFolders = MainCheckoutExclusions.diagnose(projectBaseDir(), listOf(systemDir)).excludedFolders
         assertThat(excludedFolders).containsExactlyInAnyOrder("build", ".gradle")
     }
 
@@ -105,7 +105,7 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         // the module file logically lives in .idea/modules/backend/, so $MODULE_DIR$/../../ resolves to the project root
         createExternalStorage(mainCheckout, systemDir, mapOf("backend/managed-excludes.backend" to listOf("backend/build")))
 
-        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        val excludedFolders = MainCheckoutExclusions.diagnose(projectBaseDir(), listOf(systemDir)).excludedFolders
         assertThat(excludedFolders).containsExactly("backend/build")
     }
 
@@ -130,7 +130,7 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         val systemDir = createTempDir("system-dir")
         createExternalStorage(mainCheckout, systemDir, mapOf("main" to listOf("external-dir")))
 
-        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        val excludedFolders = MainCheckoutExclusions.diagnose(projectBaseDir(), listOf(systemDir)).excludedFolders
         assertThat(excludedFolders).containsExactlyInAnyOrder("local-dir", "external-dir")
     }
 
@@ -142,7 +142,7 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         val otherProjectDir = Files.createDirectories(systemDir.resolve("projects").resolve("other-project.deadbeef"))
         Files.createDirectories(otherProjectDir.resolve("external_build_system").resolve("modules"))
 
-        val excludedFolders = MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))
+        val excludedFolders = MainCheckoutExclusions.diagnose(projectBaseDir(), listOf(systemDir)).excludedFolders
         assertThat(excludedFolders).containsExactly("build")
     }
 
@@ -151,7 +151,7 @@ class MainCheckoutExclusionsTest : BasePlatformTestCase() {
         linkProjectAsWorktree(mainCheckout)
         val systemDir = createTempDir("system-dir")
 
-        assertThat(MainCheckoutExclusions.loadExcludedFolders(projectBaseDir(), listOf(systemDir))).isNull()
+        assertThat(MainCheckoutExclusions.diagnose(projectBaseDir(), listOf(systemDir)).excludedFolders).isNull()
     }
 
     override fun tearDown() {

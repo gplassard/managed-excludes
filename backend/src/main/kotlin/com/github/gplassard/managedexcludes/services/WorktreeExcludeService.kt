@@ -3,6 +3,7 @@ package com.github.gplassard.managedexcludes.services
 import com.github.gplassard.managedexcludes.Constants
 import com.github.gplassard.managedexcludes.MyBundle
 import com.github.gplassard.managedexcludes.helpers.PluginNotifications
+import com.github.gplassard.managedexcludes.rpc.WorktreeExclusionsDebugDto
 import com.github.gplassard.managedexcludes.rpc.WorktreeExclusionsInfoDto
 import com.github.gplassard.managedexcludes.services.config.ConfigService
 import com.github.gplassard.managedexcludes.settings.MainCheckoutExclusions
@@ -77,6 +78,27 @@ class WorktreeExcludeService(private val project: Project) {
         syncExclusions()
     }
 
+    /** Recomputes the whole inheritance decision chain for the "Debug managed excludes" intention. */
+    suspend fun collectDebugInfo(): WorktreeExclusionsDebugDto {
+        val baseDir = project.basePath?.let { Path.of(it) }
+        val mainCheckoutDir = baseDir?.let { MainCheckoutSettings.findMainCheckoutDir(it) }
+        val diagnosis = baseDir?.let { MainCheckoutExclusions.diagnose(it) }
+        return WorktreeExclusionsDebugDto(
+            isWorktree = mainCheckoutDir != null,
+            mainCheckoutDir = mainCheckoutDir?.toString(),
+            active = inheritanceActive,
+            disabledForWorktree = project.service<PluginSettings>().state.worktreeExclusionInheritanceDisabled,
+            disabledForAllWorktrees = baseDir?.let { MainCheckoutSettings.isWorktreeExclusionInheritanceDisabledForAllWorktrees(it) } ?: false,
+            usesManagedExcludesFiles = usesManagedExcludesFiles(),
+            hasMainCheckoutProjectState = diagnosis?.excludedFolders != null,
+            scannedSystemDirs = diagnosis?.scannedSystemDirs.orEmpty().map { it.toString() }.toSet(),
+            externalStorageDirs = diagnosis?.externalStorageDirs.orEmpty().map { it.toString() }.toSet(),
+            localModuleFiles = diagnosis?.localModuleFiles.orEmpty().map { it.toString() }.toSet(),
+            mainCheckoutExcludedFolders = diagnosis?.excludedFolders.orEmpty(),
+            inheritedExcludedPaths = inheritedExcludedPaths.map { it.path }.toSet(),
+        )
+    }
+
     private suspend fun doRefresh() {
         val basePath = project.basePath ?: return
         if (MainCheckoutSettings.findMainCheckoutDir(Path.of(basePath)) == null) {
@@ -98,8 +120,11 @@ class WorktreeExcludeService(private val project: Project) {
                 inheritedExcludedPaths = resolveInheritedExcludedPaths(mainCheckoutExcludedFolders)
             }
         }
-        thisLogger().info("Worktree exclusion inheritance is ${if (inheritanceActive) "active" else "inactive"}" +
-                " with ${inheritedExcludedPaths.size} inherited excluded path(s)")
+        thisLogger().info(
+            "Worktree exclusion inheritance is ${if (inheritanceActive) "active" else "inactive"}" +
+                    " with ${inheritedExcludedPaths.size} inherited excluded path(s)" +
+                    " (disabledForWorktree=$disabledForWorktree, disabledForAllWorktrees=$disabledForAllWorktrees)"
+        )
 
         syncExclusions()
     }

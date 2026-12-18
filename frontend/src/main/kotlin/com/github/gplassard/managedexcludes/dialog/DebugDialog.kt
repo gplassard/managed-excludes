@@ -93,6 +93,55 @@ class DebugDialog(
                     }
                 }
             }
+            val worktree = debugInfo.worktreeExclusions
+            group("Worktree Exclusion Inheritance:") {
+                row {
+                    label("isWorktree: ${worktree.isWorktree}")
+                }
+                row {
+                    label("mainCheckoutDir: ${worktree.mainCheckoutDir}")
+                }
+                row {
+                    label("active: ${worktree.active}")
+                }
+                row {
+                    label("disabledForWorktree: ${worktree.disabledForWorktree}")
+                }
+                row {
+                    label("disabledForAllWorktrees: ${worktree.disabledForAllWorktrees}")
+                }
+                row {
+                    label("usesManagedExcludesFiles: ${worktree.usesManagedExcludesFiles}")
+                }
+                row {
+                    label("hasMainCheckoutProjectState: ${worktree.hasMainCheckoutProjectState}")
+                }
+                for (p in worktree.scannedSystemDirs) {
+                    row {
+                        label("scannedSystemDir: $p")
+                    }
+                }
+                for (p in worktree.externalStorageDirs) {
+                    row {
+                        label("externalStorageDir: $p")
+                    }
+                }
+                for (p in worktree.localModuleFiles) {
+                    row {
+                        label("moduleFile: $p")
+                    }
+                }
+                for (p in worktree.mainCheckoutExcludedFolders) {
+                    row {
+                        label("mainCheckoutExcludedFolder: $p")
+                    }
+                }
+                for (p in worktree.inheritedExcludedPaths) {
+                    row {
+                        label("inheritedExcludedPath: $p")
+                    }
+                }
+            }
         }.apply {
             minimumSize = Dimension(400, 300)
         }

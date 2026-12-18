@@ -104,6 +104,13 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
             excludedBazelWorkspaces = emptySet(), resolvedExcludedWorkspaces = emptySet(),
             excludedPaths = emptySet(), resolvedExcludedPaths = emptySet(),
             excludedFromConfig = emptySet(),
+            worktreeExclusions = WorktreeExclusionsDebugDto(
+                isWorktree = false, mainCheckoutDir = null, active = false,
+                disabledForWorktree = false, disabledForAllWorktrees = false,
+                usesManagedExcludesFiles = false, hasMainCheckoutProjectState = false,
+                scannedSystemDirs = emptySet(), externalStorageDirs = emptySet(), localModuleFiles = emptySet(),
+                mainCheckoutExcludedFolders = emptySet(), inheritedExcludedPaths = emptySet(),
+            ),
         )
         val settings = project.service<PluginSettings>()
         val configService = project.service<ConfigService>()
@@ -125,6 +132,7 @@ class ManagedExcludesApiImpl : ManagedExcludesApi {
             excludedPaths = state.excludedPaths.toSet(),
             resolvedExcludedPaths = state.resolveExcludedPaths(project).map { it.canonicalPath ?: it.path }.toSet(),
             excludedFromConfig = excludedFromConfig.map { it.canonicalPath ?: it.path }.toSet(),
+            worktreeExclusions = project.service<WorktreeExcludeService>().collectDebugInfo(),
         )
     }
 
