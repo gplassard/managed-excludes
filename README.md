@@ -32,7 +32,7 @@ A small banner at the top of the file view indicates the number of inherited exc
 
 ## Debug
 
-You can display the configuration of the plugin by invoking the "Debug managed excludes" intention. 
+You can display the configuration of the plugin by invoking the "Debug managed excludes" intention, or via <kbd>Tools</kbd> > <kbd>Debug Managed Excludes</kbd>.
 ![debug](./docs/debug-intention.png)
 
 <!-- Plugin description end -->

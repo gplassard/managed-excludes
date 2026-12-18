@@ -18,4 +18,13 @@
             <category>Plugin intentions</category>
         </intentionAction>
     </extensions>
+
+    <actions>
+        <action id="com.github.gplassard.managedexcludes.actions.Debug"
+                class="com.github.gplassard.managedexcludes.action.DebugAction"
+                text="Debug Managed Excludes"
+                description="Display the managed-excludes configuration">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>
