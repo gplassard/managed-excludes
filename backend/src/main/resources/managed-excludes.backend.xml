@@ -11,11 +11,13 @@
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.settings.PluginSettings"/>
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.ExcludeService"/>
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.RefreshService"/>
+        <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.WorktreeExcludeService"/>
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.config.ConfigService"/>
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.config.ManagedExcludesConfigService"/>
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.config.BazelProjectConfigService"/>
         <projectService serviceImplementation="com.github.gplassard.managedexcludes.services.config.BazelWorkspacesConfigService"/>
         <platform.rpc.backend.remoteApiProvider implementation="com.github.gplassard.managedexcludes.rpc.ManagedExcludesApiImpl$Provider"/>
+        <postStartupActivity implementation="com.github.gplassard.managedexcludes.startup.WorktreeExclusionsStartupActivity"/>
     </extensions>
 
     <projectListeners>

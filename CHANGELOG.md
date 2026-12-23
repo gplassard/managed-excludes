@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- When the project is opened from a linked git worktree with no `.managed-excludes` files, the excluded folders of the main checkout are inherited; a banner offers to disable the inheritance for the current worktree or all worktrees, or to refresh
+
 ## [0.0.30] - 2026-12-12
 
 ### Added
